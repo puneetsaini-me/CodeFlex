@@ -1,0 +1,8 @@
+**
+!dist/extension.js
+!dist/extension.js.map
+!media/**
+!package.json
+!README.md
+!LICENSE
+!docs/**

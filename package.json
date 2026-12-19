@@ -1,0 +1,369 @@
+{
+  "name": "cursor-local-ai-assistant",
+  "displayName": "Local AI Assistant (Sqry + Ollama)",
+  "description": "Local-first AI coding assistant for Cursor: Sqry code intelligence + Ollama (qwen3:4b) with optional cloud providers.",
+  "version": "0.1.0",
+  "publisher": "local-ai",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0",
+    "node": ">=18"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "ai",
+    "ollama",
+    "sqry",
+    "local",
+    "cursor",
+    "assistant"
+  ],
+  "main": "./dist/extension.js",
+  "icon": "media/icon.png",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In untrusted workspaces indexing, file edits and terminal commands are disabled."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "Sqry needs real files on disk."
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "localAI",
+          "title": "Local AI Assistant",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "localAI": [
+        {
+          "type": "webview",
+          "id": "localAI.chat",
+          "name": "Chat"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "localAI.openChat",
+        "title": "Local AI: Open Chat"
+      },
+      {
+        "command": "localAI.indexRepository",
+        "title": "Local AI: Index Repository"
+      },
+      {
+        "command": "localAI.reindexRepository",
+        "title": "Local AI: Reindex Repository"
+      },
+      {
+        "command": "localAI.checkSqryStatus",
+        "title": "Local AI: Check Sqry Status"
+      },
+      {
+        "command": "localAI.checkOllamaStatus",
+        "title": "Local AI: Check Ollama Status"
+      },
+      {
+        "command": "localAI.selectModel",
+        "title": "Local AI: Select Model"
+      },
+      {
+        "command": "localAI.selectProvider",
+        "title": "Local AI: Select Provider"
+      },
+      {
+        "command": "localAI.stopAgent",
+        "title": "Local AI: Stop Agent"
+      },
+      {
+        "command": "localAI.installSqry",
+        "title": "Local AI: Install Sqry"
+      },
+      {
+        "command": "localAI.downloadModel",
+        "title": "Local AI: Download Ollama Model"
+      },
+      {
+        "command": "localAI.setApiKey",
+        "title": "Local AI: Set Cloud Provider API Key"
+      },
+      {
+        "command": "localAI.clearApiKey",
+        "title": "Local AI: Remove Cloud Provider API Key"
+      },
+      {
+        "command": "localAI.reviewChanges",
+        "title": "Local AI: Review Changes"
+      },
+      {
+        "command": "localAI.revertChanges",
+        "title": "Local AI: Revert All Agent Changes"
+      },
+      {
+        "command": "localAI.exportDiagnostics",
+        "title": "Local AI: Export Diagnostic Logs"
+      },
+      {
+        "command": "localAI.openSettings",
+        "title": "Local AI: Open Settings"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "localAI.reindexRepository",
+          "when": "view == localAI.chat",
+          "group": "navigation@1"
+        },
+        {
+          "command": "localAI.selectModel",
+          "when": "view == localAI.chat",
+          "group": "navigation@2"
+        },
+        {
+          "command": "localAI.openSettings",
+          "when": "view == localAI.chat",
+          "group": "navigation@3"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Local AI Assistant",
+      "properties": {
+        "localAI.provider": {
+          "type": "string",
+          "enum": [
+            "ollama",
+            "gemini",
+            "groq",
+            "openai",
+            "anthropic"
+          ],
+          "default": "ollama",
+          "description": "Active LLM provider. Cloud providers are only used when selected AND localMode is off."
+        },
+        "localAI.localMode": {
+          "type": "boolean",
+          "default": true,
+          "description": "Strict local mode: blocks every cloud provider request and any non-loopback LLM endpoint. Only local Ollama + local Sqry are used. (Applies to this extension's own traffic only; it cannot control Cursor's own network behaviour.)"
+        },
+        "localAI.allowedLocalHosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra hostnames treated as local while localMode is on (for example a LAN GPU box). Loopback is always allowed."
+        },
+        "localAI.ollama.endpoint": {
+          "type": "string",
+          "default": "http://localhost:11434",
+          "description": "Ollama base URL."
+        },
+        "localAI.ollama.model": {
+          "type": "string",
+          "default": "qwen3:4b",
+          "description": "Ollama model tag."
+        },
+        "localAI.ollama.think": {
+          "type": "string",
+          "enum": [
+            "off",
+            "on",
+            "auto"
+          ],
+          "default": "off",
+          "description": "Qwen3 thinking mode. 'off' is much faster on small machines; 'auto' leaves it to the model default."
+        },
+        "localAI.gemini.model": {
+          "type": "string",
+          "default": "gemini-2.5-flash",
+          "description": "Google AI Studio model."
+        },
+        "localAI.groq.model": {
+          "type": "string",
+          "default": "llama-3.3-70b-versatile",
+          "description": "Groq model."
+        },
+        "localAI.openai.model": {
+          "type": "string",
+          "default": "gpt-4.1-mini",
+          "description": "OpenAI model."
+        },
+        "localAI.openai.baseUrl": {
+          "type": "string",
+          "default": "https://api.openai.com/v1",
+          "description": "OpenAI-compatible base URL."
+        },
+        "localAI.anthropic.model": {
+          "type": "string",
+          "default": "claude-sonnet-4-5",
+          "description": "Anthropic model."
+        },
+        "localAI.model.temperature": {
+          "type": "number",
+          "default": 0.2,
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Sampling temperature."
+        },
+        "localAI.model.contextSize": {
+          "type": "number",
+          "default": 8192,
+          "minimum": 2048,
+          "description": "Context window requested from the model (Ollama num_ctx). Larger values need more RAM."
+        },
+        "localAI.model.maxOutputTokens": {
+          "type": "number",
+          "default": 2048,
+          "minimum": 128,
+          "description": "Maximum tokens generated per LLM call."
+        },
+        "localAI.context.maxTokens": {
+          "type": "number",
+          "default": 3500,
+          "minimum": 500,
+          "description": "Token budget for the retrieved context package injected per request."
+        },
+        "localAI.sqry.path": {
+          "type": "string",
+          "default": "",
+          "description": "Absolute path to the sqry binary. Empty = auto-detect (PATH, extension-managed install)."
+        },
+        "localAI.sqry.autoInstall": {
+          "type": "string",
+          "enum": [
+            "prompt",
+            "never"
+          ],
+          "default": "prompt",
+          "description": "What to do when Sqry is missing. 'prompt' asks before downloading it from GitHub releases."
+        },
+        "localAI.sqry.threads": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Threads used by sqry indexing. 0 = half of the CPU cores (min 1)."
+        },
+        "localAI.index.autoIndex": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically index opened workspaces."
+        },
+        "localAI.index.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "node_modules/",
+            ".git/",
+            "dist/",
+            "build/",
+            "coverage/",
+            "vendor/",
+            ".venv/",
+            "target/"
+          ],
+          "description": "Directories excluded from indexing. Written to a managed block in .git/info/exclude (or .ignore for non-git folders)."
+        },
+        "localAI.index.debounceMs": {
+          "type": "number",
+          "default": 2500,
+          "minimum": 200,
+          "description": "Wait this long after the last file change before updating the index."
+        },
+        "localAI.index.minUpdateIntervalMs": {
+          "type": "number",
+          "default": 5000,
+          "minimum": 0,
+          "description": "Minimum time between two index updates (Sqry re-parses every file on update, so updates are throttled)."
+        },
+        "localAI.agent.maxIterations": {
+          "type": "number",
+          "default": 14,
+          "minimum": 1,
+          "description": "Maximum LLM/tool iterations per request."
+        },
+        "localAI.agent.toolTimeoutMs": {
+          "type": "number",
+          "default": 30000,
+          "minimum": 1000,
+          "description": "Timeout for read/search tools."
+        },
+        "localAI.agent.commandTimeoutMs": {
+          "type": "number",
+          "default": 180000,
+          "minimum": 1000,
+          "description": "Timeout for terminal commands and test runs."
+        },
+        "localAI.agent.maxToolOutputChars": {
+          "type": "number",
+          "default": 6000,
+          "minimum": 500,
+          "description": "Maximum characters of a tool result returned to the model."
+        },
+        "localAI.agent.requirePlanApproval": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the implementation plan and wait for approval before any file is modified."
+        },
+        "localAI.agent.testCommand": {
+          "type": "string",
+          "default": "",
+          "description": "Override the test command used by run_tests (empty = auto-detect)."
+        },
+        "localAI.agent.buildCommand": {
+          "type": "string",
+          "default": "",
+          "description": "Override the build/type-check command used by inspect_build_errors (empty = auto-detect)."
+        },
+        "localAI.logging.logPrompts": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also log prompt/response contents (off by default; API keys are never logged)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./ --noEmit",
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "test": "vitest run test/unit",
+    "test:integration": "vitest run test/integration",
+    "test:all": "vitest run",
+    "test:e2e": "tsc -p ./ && node ./out/test/e2e/runTest.js",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository",
+    "vscode:prepublish": "npm run build"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.7",
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.24.0",
+    "mocha": "^10.7.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.1.0"
+  }
+}
