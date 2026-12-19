@@ -11,6 +11,8 @@ export abstract class OpenAICompatibleProvider extends BaseProvider implements L
   protected includeUsage = true;
   protected maxTokensParam: 'max_tokens' | 'max_completion_tokens' = 'max_tokens';
   protected supportsTemperature(): boolean { return true; }
+  /** Extra request headers (OpenRouter attribution, etc.). */
+  protected extraHeaders(): Record<string, string> { return {}; }
 
   async supportsNativeTools(): Promise<boolean> { return true; }
 
@@ -19,7 +21,7 @@ export abstract class OpenAICompatibleProvider extends BaseProvider implements L
     const key = await this.deps.secrets.getApiKey(this.id);
     if (!key) return { provider: this.id, ok: false, model, message: `${this.displayName}: no API key set.` };
     try {
-      const res = await this.http(`${this.baseUrl()}/models`, { headers: { authorization: `Bearer ${key}` }, signal }, 8000);
+      const res = await this.http(`${this.baseUrl()}/models`, { headers: { authorization: `Bearer ${key}`, ...this.extraHeaders() }, signal }, 8000);
       if (!res.ok) throw await this.httpError(res);
       return { provider: this.id, ok: true, model, message: `${this.displayName} reachable · ${model}` };
     } catch (e: any) {
@@ -50,7 +52,7 @@ export abstract class OpenAICompatibleProvider extends BaseProvider implements L
       body.tools = options.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
     }
     const res = await this.http(`${this.baseUrl()}/chat/completions`, {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(body), signal: options.signal,
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}`, ...this.extraHeaders() }, body: JSON.stringify(body), signal: options.signal,
     });
     if (!res.ok) throw await this.httpError(res);
     if (!res.body) throw new AssistantError('PROVIDER_HTTP', `${this.displayName} returned an empty body`);

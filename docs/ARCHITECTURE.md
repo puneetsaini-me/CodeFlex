@@ -4,7 +4,7 @@
 User ─▶ Webview chat (ui/) ─▶ AgentExecutor ─┬─▶ ContextBuilder ─▶ CodeRetriever ─▶ SqryManager ─▶ sqry CLI (child process)
                                              │        │                └─▶ filesystem search (fallback)
                                              │        └─ QueryAnalyzer · ContextRanker · TokenBudgetManager
-                                             ├─▶ ProviderManager ─▶ Ollama | Gemini | Groq | OpenAI | Anthropic
+                                             ├─▶ ProviderManager ─▶ Ollama | Gemini | Groq | OpenRouter | OpenAI | Anthropic
                                              │        └─ every request passes LocalModeGuard
                                              └─▶ ToolExecutor ─▶ 18 tools (validate → approve → run → bound output)
 ```

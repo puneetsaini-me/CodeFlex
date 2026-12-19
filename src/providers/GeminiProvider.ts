@@ -21,7 +21,7 @@ export class GeminiProvider extends BaseProvider implements LLMProvider {
   readonly displayName = 'Google AI Studio (Gemini)';
   readonly isLocal = false;
   static readonly BASE = 'https://generativelanguage.googleapis.com/v1beta';
-  protected base(): string { return GeminiProvider.BASE; }
+  protected base(): string { return this.cfg.baseUrls.gemini || GeminiProvider.BASE; }
   model() { return this.cfg.models.gemini; }
   async supportsNativeTools() { return true; }
 

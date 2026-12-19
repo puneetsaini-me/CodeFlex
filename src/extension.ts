@@ -113,7 +113,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
 
   const runCommand = (id: string) => {
     const map: Record<string, string> = {
-      selectModel: 'localAI.selectModel', openSettings: 'localAI.openSettings', checkOllama: 'localAI.checkOllamaStatus', downloadModel: 'localAI.downloadModel',
+      selectModel: 'localAI.selectModel', connectCloud: 'localAI.connectCloudProvider', openSettings: 'localAI.openSettings', checkOllama: 'localAI.checkOllamaStatus', downloadModel: 'localAI.downloadModel',
       checkSqry: 'localAI.checkSqryStatus', installSqry: 'localAI.installSqry', reviewChanges: 'localAI.reviewChanges', revertChanges: 'localAI.revertChanges',
     };
     if (id === 'keepChanges') { changes.clear(); return; }
@@ -135,7 +135,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
   config.onDidChange(async () => {
     applyLogSettings();
     const c = config.get();
-    log.info(`Settings changed: provider=${c.provider} model=${c.provider === 'ollama' ? c.ollama.model : c.models[c.provider as 'openai']} localMode=${c.localMode}`);
+    log.info(`Settings changed: provider=${c.provider} model=${c.provider === 'ollama' ? c.ollama.model : c.models[c.provider]} localMode=${c.localMode}`);
     const ex = JSON.stringify(c.index.exclude);
     if (ex !== lastExclude) {
       lastExclude = ex;
@@ -232,6 +232,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     await refreshProviderStatus(); await pushStatus();
   });
   reg('localAI.selectProvider', async () => { await settings.selectProvider(); await refreshProviderStatus(); await pushStatus(); });
+  reg('localAI.connectCloudProvider', async () => { await settings.connectCloudProvider(); await refreshProviderStatus(); await pushStatus(); });
   reg('localAI.stopAgent', () => { agent.stop(); chat.cancelPendingApprovals(); });
   reg('localAI.setApiKey', async () => { await settings.setApiKey(); await refreshProviderStatus(); await pushStatus(); });
   reg('localAI.clearApiKey', async () => { await settings.clearApiKey(); await refreshProviderStatus(); await pushStatus(); });

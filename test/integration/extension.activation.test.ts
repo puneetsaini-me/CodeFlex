@@ -55,7 +55,7 @@ describe('package.json ↔ code consistency', () => {
   });
   it('declares settings for everything the spec lists', () => {
     const keys = Object.keys(pkg.contributes.configuration.properties);
-    for (const k of ['provider', 'localMode', 'ollama.endpoint', 'ollama.model', 'gemini.model', 'groq.model', 'openai.model', 'anthropic.model', 'model.temperature', 'model.contextSize', 'context.maxTokens', 'index.exclude', 'agent.maxIterations', 'agent.commandTimeoutMs']) expect(keys).toContain(`localAI.${k}`);
+    for (const k of ['provider', 'localMode', 'ollama.endpoint', 'ollama.model', 'gemini.model', 'gemini.baseUrl', 'groq.model', 'groq.baseUrl', 'openrouter.model', 'openrouter.baseUrl', 'openai.model', 'anthropic.model', 'model.temperature', 'model.contextSize', 'context.maxTokens', 'index.exclude', 'agent.maxIterations', 'agent.commandTimeoutMs']) expect(keys).toContain(`localAI.${k}`);
     expect(keys.some((k) => /apikey/i.test(k))).toBe(false); // API keys never live in settings
   });
   it('clamps invalid user settings instead of passing them through', () => {

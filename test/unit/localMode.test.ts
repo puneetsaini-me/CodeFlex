@@ -5,6 +5,7 @@ import { OpenAIProvider } from '../../src/providers/OpenAIProvider';
 import { AnthropicProvider } from '../../src/providers/AnthropicProvider';
 import { GroqProvider } from '../../src/providers/GroqProvider';
 import { GeminiProvider } from '../../src/providers/GeminiProvider';
+import { OpenRouterProvider } from '../../src/providers/OpenRouterProvider';
 import { SecretManager, MemorySecretStore } from '../../src/security/SecretManager';
 
 let srv: MockServer | undefined;
@@ -14,7 +15,7 @@ describe('Strict offline mode (localMode)', () => {
   it('blocks every cloud provider chat/status in local mode, without touching the network', async () => {
     const spy = vi.spyOn(globalThis, 'fetch');
     const env = makeEnv({ localMode: true });
-    for (const P of [OpenAIProvider, GroqProvider, AnthropicProvider, GeminiProvider]) {
+    for (const P of [OpenAIProvider, GroqProvider, OpenRouterProvider, AnthropicProvider, GeminiProvider]) {
       const p = new P(env.deps);
       await env.secrets.setApiKey(p.id, 'sk-test-key-1234567890');
       await expect(collect(p.chat([userMsg('secret source code')]))).rejects.toMatchObject({ code: 'LOCAL_MODE_BLOCKED' });
@@ -63,8 +64,8 @@ describe('Strict offline mode (localMode)', () => {
     const env = makeEnv({ localMode: false });
     const seen: string[] = [];
     env.providers.onDidChange(() => seen.push(env.config.get().provider));
-    for (const id of ['groq', 'anthropic', 'gemini', 'ollama'] as const) { env.config.update({ provider: id }); expect(env.providers.active().id).toBe(id); }
-    expect(seen).toEqual(['groq', 'anthropic', 'gemini', 'ollama']);
+    for (const id of ['groq', 'openrouter', 'anthropic', 'gemini', 'ollama'] as const) { env.config.update({ provider: id }); expect(env.providers.active().id).toBe(id); }
+    expect(seen).toEqual(['groq', 'openrouter', 'anthropic', 'gemini', 'ollama']);
   });
 
   it('API keys are stored via the secret store only', async () => {

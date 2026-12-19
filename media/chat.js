@@ -27,6 +27,7 @@
   function renderStatus(s) {
     const bar = $('status'); bar.innerHTML = '';
     bar.appendChild(chip(`${s.providerLabel} · ${s.model}`, s.provider.ok ? 'ok' : 'bad', cmd('selectModel'), s.provider.message));
+    bar.appendChild(chip('Connect cloud', '', cmd('connectCloud'), 'OpenRouter, Groq, or Google AI Studio — base URL, API key, and model ID'));
     bar.appendChild(chip(s.localMode ? '🔒 Local mode' : '☁ Cloud allowed', s.localMode ? 'ok' : 'warn', cmd('openSettings'), 'localAI.localMode'));
     if (s.provider.provider === 'ollama') {
       const o = s.provider.details || {};

@@ -4,7 +4,7 @@ A local-first AI coding assistant extension for Cursor / VS Code.
 
 * **Code intelligence:** [Sqry](https://github.com/verivus-oss/sqry) (AST-based code index and graph) — managed entirely by the extension. You never start Sqry or run an indexing command.
 * **Default model:** Ollama + `qwen3:4b`, running on your machine.
-* **Optional cloud providers:** Google AI Studio (Gemini), Groq, OpenAI, Anthropic Claude — only when you select them *and* turn off Local Mode.
+* **Optional cloud providers:** OpenRouter, Google AI Studio (Gemini), Groq, OpenAI, Anthropic Claude — only when you select them *and* turn off Local Mode.
 * **Agent:** retrieves the relevant code through Sqry, plans, edits files, runs tests, fixes failures, and summarises — with approvals, change review and revert.
 
 > **Status:** see [What has and has not been verified](#what-has-and-has-not-been-verified). The Sqry integration, indexing lifecycle, tools, context pipeline, agent loop, provider adapters, local-mode enforcement and the production bundle are tested against the real Sqry binary or protocol-accurate mock servers. **Real Qwen3:4B behaviour and a real Cursor host run have not been exercised** (no model/VS Code download possible in the build environment) — steps to do that are below.
@@ -44,7 +44,7 @@ Disconnect from the internet any time after Sqry, Ollama and the model are insta
 | Local AI: Reindex Repository | Forces a full rebuild |
 | Local AI: Check Sqry Status | Detects Sqry, shows version/path/index state, offers install |
 | Local AI: Check Ollama Status | Running? model installed? offers download / troubleshooting |
-| Local AI: Select Model / Select Provider | Pick an Ollama model (or download one) / switch provider live |
+| Local AI: Select Model / Select Provider / Connect Cloud Provider | Pick an Ollama model (or download one) / switch provider live / set OpenRouter, Groq, or Google AI Studio base URL, API key, and model ID |
 | Local AI: Stop Agent | Cancels generation, tools and pending approvals |
 | Local AI: Install Sqry, Download Ollama Model | Explicit, user-approved downloads |
 | Local AI: Set / Remove Cloud Provider API Key | Stored in VS Code SecretStorage only |
@@ -57,7 +57,7 @@ All settings live under `localAI.*` (Settings UI → "Local AI Assistant"). The 
 
 | Setting | Default | Notes |
 |---|---|---|
-| `localAI.provider` | `ollama` | `ollama`, `gemini`, `groq`, `openai`, `anthropic` — switching needs no restart |
+| `localAI.provider` | `ollama` | `ollama`, `gemini`, `groq`, `openrouter`, `openai`, `anthropic` — switching needs no restart |
 | `localAI.localMode` | `true` | Blocks every cloud request and any non-loopback LLM endpoint |
 | `localAI.allowedLocalHosts` | `[]` | Extra trusted hosts (e.g. a LAN GPU box) allowed in Local Mode |
 | `localAI.ollama.endpoint` / `.model` | `http://localhost:11434` / `qwen3:4b` | |

@@ -56,8 +56,8 @@ Memory tips for small machines: keep `localAI.model.contextSize` at 8192 (or 409
 ## 5. Cloud providers (optional)
 
 1. Turn **Local Mode** off (`localAI.localMode: false`) — the extension asks you to confirm when you pick a cloud provider.
-2. **Local AI: Select Provider** → choose Gemini / Groq / OpenAI / Anthropic, then paste the API key (stored in SecretStorage; use *Set/Remove Cloud Provider API Key* later).
-3. Set the model in settings or via **Select Model**: `localAI.gemini.model`, `localAI.groq.model`, `localAI.openai.model` (+ optional `localAI.openai.baseUrl` for OpenAI-compatible servers), `localAI.anthropic.model`. Model names change often — use whatever your account offers.
+2. **Local AI: Connect Cloud Provider** for OpenRouter, Groq, or Google AI Studio. The prompt asks for the base URL, API key (SecretStorage), and model ID, then turns Local Mode off after you confirm. **Select Provider** does the same for those three; OpenAI and Anthropic still ask only for an API key.
+3. Defaults you can change later in settings: `localAI.openrouter.baseUrl` / `.model` (`https://openrouter.ai/api/v1`, `openai/gpt-4o-mini`), `localAI.groq.baseUrl` / `.model` (`https://api.groq.com/openai/v1`), `localAI.gemini.baseUrl` / `.model` (Gemini root `https://generativelanguage.googleapis.com/v1beta`, not the `/openai` suffix), `localAI.openai.model` (+ `localAI.openai.baseUrl`), `localAI.anthropic.model`. Model IDs change often — use whatever your account offers.
 
 Cloud providers receive your prompt and the code snippets the assistant retrieves/reads for that request. Switch back to Ollama + Local Mode for full privacy.
 

@@ -90,6 +90,10 @@
         "title": "Local AI: Select Provider"
       },
       {
+        "command": "localAI.connectCloudProvider",
+        "title": "Local AI: Connect Cloud Provider"
+      },
+      {
         "command": "localAI.stopAgent",
         "title": "Local AI: Stop Agent"
       },
@@ -139,9 +143,14 @@
           "group": "navigation@2"
         },
         {
-          "command": "localAI.openSettings",
+          "command": "localAI.connectCloudProvider",
           "when": "view == localAI.chat",
           "group": "navigation@3"
+        },
+        {
+          "command": "localAI.openSettings",
+          "when": "view == localAI.chat",
+          "group": "navigation@4"
         }
       ]
     },
@@ -154,6 +163,7 @@
             "ollama",
             "gemini",
             "groq",
+            "openrouter",
             "openai",
             "anthropic"
           ],
@@ -196,12 +206,32 @@
         "localAI.gemini.model": {
           "type": "string",
           "default": "gemini-2.5-flash",
-          "description": "Google AI Studio model."
+          "description": "Google AI Studio model ID."
+        },
+        "localAI.gemini.baseUrl": {
+          "type": "string",
+          "default": "https://generativelanguage.googleapis.com/v1beta",
+          "description": "Google AI Studio (Gemini) API base URL. Use the native Gemini root (…/v1beta), not the OpenAI-compatible /openai suffix."
         },
         "localAI.groq.model": {
           "type": "string",
           "default": "llama-3.3-70b-versatile",
-          "description": "Groq model."
+          "description": "Groq model ID."
+        },
+        "localAI.groq.baseUrl": {
+          "type": "string",
+          "default": "https://api.groq.com/openai/v1",
+          "description": "Groq OpenAI-compatible base URL."
+        },
+        "localAI.openrouter.model": {
+          "type": "string",
+          "default": "openai/gpt-4o-mini",
+          "description": "OpenRouter model ID (for example openai/gpt-4o-mini)."
+        },
+        "localAI.openrouter.baseUrl": {
+          "type": "string",
+          "default": "https://openrouter.ai/api/v1",
+          "description": "OpenRouter API base URL."
         },
         "localAI.openai.model": {
           "type": "string",

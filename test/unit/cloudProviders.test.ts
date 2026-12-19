@@ -3,6 +3,7 @@ import { startServer, sse, json, MockServer } from '../helpers/mockServer';
 import { makeEnv, collect, userMsg } from '../helpers/factory';
 import { OpenAIProvider } from '../../src/providers/OpenAIProvider';
 import { GroqProvider } from '../../src/providers/GroqProvider';
+import { OpenRouterProvider } from '../../src/providers/OpenRouterProvider';
 import { AnthropicProvider } from '../../src/providers/AnthropicProvider';
 import { GeminiProvider, toGeminiSchema } from '../../src/providers/GeminiProvider';
 
@@ -50,16 +51,30 @@ describe('OpenAI / Groq (OpenAI-compatible)', () => {
     await collect(new OpenAIProvider(env.deps).chat([userMsg('x')]));
     expect(srv.requests[0].body.temperature).toBeUndefined();
   });
-  it('Groq: uses max_tokens and the Groq endpoint path', async () => {
+  it('Groq: uses the configured base URL, max_tokens, and the Groq endpoint path', async () => {
     srv = await startServer((req, res) => sse(res, stream as any));
-    class TestGroq extends GroqProvider { override baseUrl() { return srv!.url + '/openai/v1'; } }
-    const env = makeEnv({ localMode: false });
+    const env = makeEnv({ localMode: false, baseUrls: { groq: srv.url + '/openai/v1' }, models: { groq: 'llama-3.3-70b-versatile' } });
     await env.secrets.setApiKey('groq', 'gsk_testkey12345');
-    const r = await collect(new TestGroq(env.deps).chat([userMsg('x')], { tools }));
+    const r = await collect(new GroqProvider(env.deps).chat([userMsg('x')], { tools }));
     expect(r.calls[0].name).toBe('read_file');
     expect(srv.requests[0].url).toBe('/openai/v1/chat/completions');
+    expect(srv.requests[0].body.model).toBe('llama-3.3-70b-versatile');
     expect(srv.requests[0].body.max_tokens).toBe(2048);
     expect(srv.requests[0].body.stream_options).toBeUndefined();
+  });
+  it('OpenRouter: bearer auth, configured base URL and model id, attribution headers', async () => {
+    srv = await startServer((req, res) => sse(res, stream as any));
+    const env = makeEnv({ localMode: false, baseUrls: { openrouter: srv.url + '/api/v1' }, models: { openrouter: 'openai/gpt-4o-mini' } });
+    await env.secrets.setApiKey('openrouter', 'sk-or-test-1234567890');
+    const r = await collect(new OpenRouterProvider(env.deps).chat([userMsg('x')], { tools }));
+    expect(r.text).toBe('Hello');
+    expect(r.calls[0]).toMatchObject({ id: 'call_9', name: 'read_file', arguments: { path: 'x.ts' } });
+    const rq = srv.requests[0];
+    expect(rq.url).toBe('/api/v1/chat/completions');
+    expect(rq.headers.authorization).toBe('Bearer sk-or-test-1234567890');
+    expect(rq.headers['x-title']).toBe('Local AI Assistant');
+    expect(rq.body.model).toBe('openai/gpt-4o-mini');
+    expect(rq.body.max_tokens).toBe(2048);
   });
   it('maps 401 to AUTH, 429 to rate-limit, and missing key to NO_API_KEY', async () => {
     srv = await startServer((req, res) => json(res, { error: 'x' }, 401));
@@ -110,10 +125,9 @@ describe('Gemini', () => {
       { data: { candidates: [{ content: { parts: [{ text: 'Hi ' }] } }] } },
       { data: { candidates: [{ content: { parts: [{ functionCall: { name: 'read_file', args: { path: 'q.ts' } } }] } }], usageMetadata: { promptTokenCount: 4, candidatesTokenCount: 2 } } },
     ]));
-    class T extends GeminiProvider { protected override base() { return srv!.url + '/v1beta'; } }
-    const env = makeEnv({ localMode: false });
+    const env = makeEnv({ localMode: false, baseUrls: { gemini: srv.url + '/v1beta' }, models: { gemini: 'gemini-2.5-flash' } });
     await env.secrets.setApiKey('gemini', 'AIzaSyTestKey123456789012345');
-    const r = await collect(new T(env.deps).chat([{ role: 'system', content: 'SYS' }, ...history], { tools }));
+    const r = await collect(new GeminiProvider(env.deps).chat([{ role: 'system', content: 'SYS' }, ...history], { tools }));
     expect(r.text).toBe('Hi ');
     expect(r.calls[0]).toMatchObject({ name: 'read_file', arguments: { path: 'q.ts' } });
     const rq = srv.requests[0];

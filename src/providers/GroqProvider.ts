@@ -5,6 +5,6 @@ export class GroqProvider extends OpenAICompatibleProvider {
   readonly displayName = 'Groq';
   readonly isLocal = false;
   protected override includeUsage = false;
-  baseUrl() { return 'https://api.groq.com/openai/v1'; }
+  baseUrl() { return this.cfg.baseUrls.groq; }
   model() { return this.cfg.models.groq; }
 }

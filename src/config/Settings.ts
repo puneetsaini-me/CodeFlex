@@ -1,11 +1,13 @@
-import type { ProviderId, Disposable } from '../types';
+import type { CloudProviderId, ConnectableCloudId, ProviderId, Disposable } from '../types';
 
 export interface AssistantConfig {
   provider: ProviderId;
   localMode: boolean;
   allowedLocalHosts: string[];
   ollama: { endpoint: string; model: string; think: 'off' | 'on' | 'auto' };
-  models: { gemini: string; groq: string; openai: string; anthropic: string };
+  models: Record<CloudProviderId, string>;
+  /** Base URLs for providers whose endpoint the user can change. OpenAI stays on `openaiBaseUrl`. */
+  baseUrls: Record<ConnectableCloudId, string>;
   openaiBaseUrl: string;
   model: { temperature: number; contextSize: number; maxOutputTokens: number };
   context: { maxTokens: number };
@@ -31,8 +33,14 @@ export const DEFAULT_CONFIG: AssistantConfig = {
   models: {
     gemini: 'gemini-2.5-flash',
     groq: 'llama-3.3-70b-versatile',
+    openrouter: 'openai/gpt-4o-mini',
     openai: 'gpt-4.1-mini',
     anthropic: 'claude-sonnet-4-5',
+  },
+  baseUrls: {
+    gemini: 'https://generativelanguage.googleapis.com/v1beta',
+    groq: 'https://api.groq.com/openai/v1',
+    openrouter: 'https://openrouter.ai/api/v1',
   },
   openaiBaseUrl: 'https://api.openai.com/v1',
   model: { temperature: 0.2, contextSize: 8192, maxOutputTokens: 2048 },
@@ -55,6 +63,19 @@ export const DEFAULT_CONFIG: AssistantConfig = {
   },
   logging: { logPrompts: false },
 };
+
+/** Trim a user-entered endpoint. Blank or non-http(s) values fall back to the provider default. */
+export function normalizeBaseUrl(value: string, fallback: string): string {
+  const trimmed = value.trim().replace(/\/+$/, '');
+  if (!trimmed) return fallback;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return fallback;
+    return trimmed;
+  } catch {
+    return fallback;
+  }
+}
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? (T[K] extends unknown[] ? T[K] : DeepPartial<T[K]>) : T[K] };
 

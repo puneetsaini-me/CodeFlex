@@ -8,11 +8,17 @@ import type { ProviderDeps } from './BaseProvider';
 import { OllamaProvider } from './OllamaProvider';
 import { GeminiProvider } from './GeminiProvider';
 import { GroqProvider } from './GroqProvider';
+import { OpenRouterProvider } from './OpenRouterProvider';
 import { OpenAIProvider } from './OpenAIProvider';
 import { AnthropicProvider } from './AnthropicProvider';
 
 export const PROVIDER_LABELS: Record<ProviderId, string> = {
-  ollama: 'Ollama (local)', gemini: 'Google AI Studio (Gemini)', groq: 'Groq', openai: 'OpenAI', anthropic: 'Anthropic Claude',
+  ollama: 'Ollama (local)',
+  gemini: 'Google AI Studio (Gemini)',
+  groq: 'Groq',
+  openrouter: 'OpenRouter',
+  openai: 'OpenAI',
+  anthropic: 'Anthropic Claude',
 };
 
 /**
@@ -30,6 +36,7 @@ export class ProviderManager {
       ollama: new OllamaProvider(deps),
       gemini: new GeminiProvider(deps),
       groq: new GroqProvider(deps),
+      openrouter: new OpenRouterProvider(deps),
       openai: new OpenAIProvider(deps),
       anthropic: new AnthropicProvider(deps),
     };

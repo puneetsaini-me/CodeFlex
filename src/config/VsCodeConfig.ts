@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
-import { AssistantConfig, ConfigSource, DEFAULT_CONFIG } from './Settings';
-import type { Disposable, ProviderId } from '../types';
+import { AssistantConfig, ConfigSource, DEFAULT_CONFIG, normalizeBaseUrl } from './Settings';
+import type { CloudProviderId, ConnectableCloudId, Disposable, ProviderId } from '../types';
 
-const PROVIDERS: ProviderId[] = ['ollama', 'gemini', 'groq', 'openai', 'anthropic'];
+const PROVIDERS: ProviderId[] = ['ollama', 'gemini', 'groq', 'openrouter', 'openai', 'anthropic'];
 
 function num(v: unknown, d: number, min?: number, max?: number): number {
   let n = typeof v === 'number' && Number.isFinite(v) ? v : d;
@@ -11,6 +11,8 @@ function num(v: unknown, d: number, min?: number, max?: number): number {
   return n;
 }
 const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
+const modelId = (v: unknown, d: string) => (typeof v === 'string' && v.trim() ? v.trim() : d);
+const endpoint = (v: unknown, d: string) => normalizeBaseUrl(typeof v === 'string' ? v : d, d);
 const strArr = (v: unknown, d: string[]) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : d);
 
 /** Reads `localAI.*` settings on every access so changes apply immediately (no restart). Values are validated and clamped. */
@@ -33,8 +35,19 @@ export class VsCodeConfig implements ConfigSource {
       localMode: c.get<boolean>('localMode', D.localMode),
       allowedLocalHosts: strArr(c.get('allowedLocalHosts'), D.allowedLocalHosts),
       ollama: { endpoint: str(c.get('ollama.endpoint'), D.ollama.endpoint) || D.ollama.endpoint, model: str(c.get('ollama.model'), D.ollama.model) || D.ollama.model, think: think === 'on' || think === 'auto' ? think : 'off' },
-      models: { gemini: str(c.get('gemini.model'), D.models.gemini), groq: str(c.get('groq.model'), D.models.groq), openai: str(c.get('openai.model'), D.models.openai), anthropic: str(c.get('anthropic.model'), D.models.anthropic) },
-      openaiBaseUrl: str(c.get('openai.baseUrl'), D.openaiBaseUrl),
+      models: {
+        gemini: modelId(c.get('gemini.model'), D.models.gemini),
+        groq: modelId(c.get('groq.model'), D.models.groq),
+        openrouter: modelId(c.get('openrouter.model'), D.models.openrouter),
+        openai: modelId(c.get('openai.model'), D.models.openai),
+        anthropic: modelId(c.get('anthropic.model'), D.models.anthropic),
+      } satisfies Record<CloudProviderId, string>,
+      baseUrls: {
+        gemini: endpoint(c.get('gemini.baseUrl'), D.baseUrls.gemini),
+        groq: endpoint(c.get('groq.baseUrl'), D.baseUrls.groq),
+        openrouter: endpoint(c.get('openrouter.baseUrl'), D.baseUrls.openrouter),
+      } satisfies Record<ConnectableCloudId, string>,
+      openaiBaseUrl: endpoint(c.get('openai.baseUrl'), D.openaiBaseUrl),
       model: { temperature: num(c.get('model.temperature'), D.model.temperature, 0, 2), contextSize: num(c.get('model.contextSize'), D.model.contextSize, 2048), maxOutputTokens: num(c.get('model.maxOutputTokens'), D.model.maxOutputTokens, 128) },
       context: { maxTokens: num(c.get('context.maxTokens'), D.context.maxTokens, 500) },
       sqry: { path: str(c.get('sqry.path'), ''), autoInstall: autoInstall === 'never' ? 'never' : 'prompt', threads: num(c.get('sqry.threads'), 0, 0) },

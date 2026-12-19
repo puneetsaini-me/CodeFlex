@@ -1,5 +1,5 @@
 import type { ConfigSource } from '../config/Settings';
-import { CLOUD_PROVIDERS, ProviderId } from '../types';
+import { isCloudProvider, ProviderId } from '../types';
 import { AssistantError } from '../utils/ErrorHandler';
 import type { ScopedLogger } from '../utils/Logger';
 
@@ -32,7 +32,7 @@ export class LocalModeGuard {
 
   /** Throws if the provider may not be used under the current settings. */
   assertProviderAllowed(id: ProviderId): void {
-    if (this.localMode && CLOUD_PROVIDERS.includes(id)) {
+    if (this.localMode && isCloudProvider(id)) {
       throw new AssistantError(
         'LOCAL_MODE_BLOCKED',
         `Cloud provider "${id}" is blocked because Local Mode is enabled.`,
