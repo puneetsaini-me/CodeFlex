@@ -70,12 +70,14 @@ d('Sqry detection (real binary)', () => {
     const config = new StaticConfigSource({ sqry: { path: fake } });
     const log = new Logger().scope('t');
     const inst = new SqryInstaller(log, new LocalModeGuard(config, log), { managedDir: dir, getConfiguredPath: () => fake });
-    const oldPath = process.env.PATH; process.env.PATH = '';
+    // Isolate PATH *and* HOME: the detector also probes ~/.local/bin/sqry, where CI (and many users) install the real binary.
+    const oldPath = process.env.PATH; const oldHome = process.env.HOME;
+    process.env.PATH = ''; process.env.HOME = tmpDir('lai-home-');
     try {
       const det = await inst.detect();
       expect(det.found).toBe(false);
       expect(det.problem).toContain('older than the minimum');
-    } finally { process.env.PATH = oldPath; }
+    } finally { process.env.PATH = oldPath; process.env.HOME = oldHome; }
   });
 });
 
