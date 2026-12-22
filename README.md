@@ -117,3 +117,7 @@ src/ui/                     ChatProvider (webview), StatusBar, SettingsManager, 
 media/                      webview assets (markdown renderer, chat UI)
 test/{unit,integration,e2e}
 ```
+
+## Contributing
+
+`main` is protected: work on a `feature/*` or `bug/*` branch and open a pull request; the **CI Gate** check (build + unit + integration tests) must pass before merging. See `docs/CONTRIBUTING.md`.

@@ -6,6 +6,11 @@ import { execFileSync } from 'node:child_process';
 export const SQRY_BIN = process.env.SQRY_BIN ?? ['/home/claude/bin/sqry', path.join(os.homedir(), '.local/bin/sqry')].find((p) => fs.existsSync(p));
 export const hasSqry = !!SQRY_BIN;
 
+// CI sets LAI_REQUIRE_SQRY=1 so the sqry-backed tests can never be silently skipped.
+if (process.env.LAI_REQUIRE_SQRY && !hasSqry) {
+  throw new Error('LAI_REQUIRE_SQRY is set but no sqry binary was found (set SQRY_BIN).');
+}
+
 export function tmpDir(prefix = 'lai-'): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
