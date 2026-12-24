@@ -1,8 +1,8 @@
 {
   "name": "cursor-local-ai-assistant",
   "displayName": "Local AI Assistant (Sqry + Ollama)",
-  "description": "Local-first AI coding assistant for Cursor: Sqry code intelligence + Ollama (qwen3:4b) with optional cloud providers.",
-  "version": "0.1.0",
+  "description": "Local-first AI coding assistant for Cursor: Sqry code intelligence + Ollama (Qwen3 4B) with optional cloud providers.",
+  "version": "0.2.0",
   "publisher": "local-ai",
   "license": "MIT",
   "engines": {
@@ -190,8 +190,8 @@
         },
         "localAI.ollama.model": {
           "type": "string",
-          "default": "qwen3:4b",
-          "description": "Ollama model tag."
+          "default": "qwen3:4b-instruct-2507-q4_K_M",
+          "description": "Ollama model tag. Use the instruct build for agent work: the short tag qwen3:4b is a thinking-only checkpoint and is much slower."
         },
         "localAI.ollama.think": {
           "type": "string",
@@ -356,6 +356,21 @@
           "default": true,
           "description": "Show the implementation plan and wait for approval before any file is modified."
         },
+        "localAI.agent.strategy": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "guided",
+            "loop"
+          ],
+          "enumDescriptions": [
+            "Guided pipeline for code changes with local models, free tool loop otherwise.",
+            "Always use the guided pipeline (plan, one file per step, verify, repair) for code changes.",
+            "Always let the model drive the tools itself."
+          ],
+          "default": "auto",
+          "description": "How code changes are carried out. Prefix a chat message with /code to force an implementation or /ask to force a read-only answer."
+        },
         "localAI.agent.testCommand": {
           "type": "string",
           "default": "",
@@ -382,6 +397,7 @@
     "test:integration": "vitest run test/integration",
     "test:all": "vitest run",
     "test:e2e": "tsc -p ./ && node ./out/test/e2e/runTest.js",
+    "eval": "node scripts/eval.mjs",
     "package": "npm run build && vsce package --no-dependencies --allow-missing-repository",
     "vscode:prepublish": "npm run build"
   },

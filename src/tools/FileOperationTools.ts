@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { replaceBlock } from './EditMatcher';
 import { applyHunks, parsePatch, PatchError } from './PatchApplier';
 import { fail, ok, Tool, ToolContext } from './ToolTypes';
 
@@ -12,13 +13,14 @@ function preview(text: string, fromLine: number, toLine: number, pad = 2): strin
   return lines.slice(s - 1, e).map((l, i) => `${String(s + i).padStart(w)}| ${l}`).join('\n');
 }
 
-function markChanged(ctx: ToolContext, abs: string) {
+export function markChanged(ctx: ToolContext, abs: string) {
   ctx.changes.finalize(abs);
   ctx.state.filesChanged.add(abs);
+  ctx.state.changeCount = (ctx.state.changeCount ?? 0) + 1;
   ctx.state.verifiedSinceChange = false;
 }
 
-function write(abs: string, content: string) {
+export function write(abs: string, content: string) {
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, content);
 }
@@ -68,6 +70,17 @@ export const editFile: Tool<{ path: string; old_string: string; new_string: stri
     let count = 0; let idx = -1; let from = 0;
     while ((idx = original.indexOf(oldS, from)) !== -1) { count++; from = idx + Math.max(1, oldS.length); if (count > 1 && !a.replace_all) break; }
     if (count === 0) {
+      // Small models often get indentation or trailing spaces slightly wrong; accept that when the match is unique.
+      const loose = a.replace_all ? undefined : replaceBlock(original, a.old_string, a.new_string);
+      if (loose?.ok) {
+        if (loose.content === original) return fail('old_string and new_string are identical.');
+        ctx.changes.snapshot(r.abs);
+        write(r.abs, loose.content);
+        markChanged(ctx, r.abs);
+        ctx.notifyChanged([r.abs]);
+        return ok({ path: r.rel, replacements: 1, startLine: loose.startLine, endLine: loose.endLine, matched: loose.strategy, preview: preview(loose.content, loose.startLine, loose.endLine), summary: `edited ${r.rel}:${loose.startLine}` });
+      }
+      if (loose?.reason === 'ambiguous') return fail('old_string matches more than once.', 'Include more surrounding lines so it is unique, or set replace_all=true.');
       const firstLine = a.old_string.split(/\r?\n/).find((l) => l.trim())?.trim() ?? '';
       const lines = original.split(/\r?\n/);
       const near = firstLine ? lines.map((l, i) => ({ l, i })).filter((x) => x.l.includes(firstLine)).slice(0, 3).map((x) => `${x.i + 1}: ${x.l.trim().slice(0, 100)}`) : [];

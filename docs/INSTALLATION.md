@@ -45,9 +45,11 @@ Indexing is automatic. The index lives in `<repo>/.sqry/` (Sqry fixes this locat
 ```bash
 # install Ollama from https://ollama.com (or: brew install ollama / the Linux install script)
 ollama serve                 # not needed if the Ollama desktop app is running
-ollama pull qwen3:4b         # one-time download; or use "Local AI: Download Ollama Model"
-ollama run qwen3:4b "hi"     # optional sanity check
+ollama pull qwen3:4b-instruct-2507-q4_K_M      # one-time download; or use "Local AI: Download Ollama Model"
+ollama run qwen3:4b-instruct-2507-q4_K_M "hi"  # optional sanity check
 ```
+
+Use the **instruct** tag. Ollama's short tag `qwen3:4b` is the 2507 *thinking-only* checkpoint: it reasons before every step, ignores `think=off`, and is far slower in an agent. If you set it anyway, the extension reserves extra output tokens and warns you. If your settings already contain `localAI.ollama.model`, change it there — an explicit setting overrides the new default.
 
 The extension talks to `http://localhost:11434` by default. **Check Ollama Status** reports running / model installed. Change model with **Select Model** (lists installed models or downloads a new one). After the model is installed the whole workflow works with the network disconnected.
 

@@ -30,6 +30,7 @@ export class VsCodeConfig implements ConfigSource {
     const provider = c.get<string>('provider', D.provider) as ProviderId;
     const think = c.get<string>('ollama.think', D.ollama.think);
     const autoInstall = c.get<string>('sqry.autoInstall', D.sqry.autoInstall);
+    const strategy = c.get<string>('agent.strategy', D.agent.strategy);
     return {
       provider: PROVIDERS.includes(provider) ? provider : D.provider,
       localMode: c.get<boolean>('localMode', D.localMode),
@@ -55,7 +56,7 @@ export class VsCodeConfig implements ConfigSource {
       agent: {
         maxIterations: num(c.get('agent.maxIterations'), D.agent.maxIterations, 1, 100), toolTimeoutMs: num(c.get('agent.toolTimeoutMs'), D.agent.toolTimeoutMs, 1000),
         commandTimeoutMs: num(c.get('agent.commandTimeoutMs'), D.agent.commandTimeoutMs, 1000), maxToolOutputChars: num(c.get('agent.maxToolOutputChars'), D.agent.maxToolOutputChars, 500),
-        requirePlanApproval: c.get<boolean>('agent.requirePlanApproval', D.agent.requirePlanApproval), testCommand: str(c.get('agent.testCommand'), ''), buildCommand: str(c.get('agent.buildCommand'), ''),
+        requirePlanApproval: c.get<boolean>('agent.requirePlanApproval', D.agent.requirePlanApproval), strategy: strategy === 'guided' || strategy === 'loop' ? strategy : 'auto', testCommand: str(c.get('agent.testCommand'), ''), buildCommand: str(c.get('agent.buildCommand'), ''),
       },
       logging: { logPrompts: c.get<boolean>('logging.logPrompts', D.logging.logPrompts) },
     };

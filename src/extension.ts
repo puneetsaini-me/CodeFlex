@@ -18,6 +18,7 @@ import { WorkspaceFiles } from './tools/WorkspaceFiles';
 import type { ProviderStatus } from './types';
 import { ChangeReview } from './ui/ChangeReview';
 import { ChatProvider } from './ui/ChatProvider';
+import { editorDiagnostics } from './ui/EditorDiagnostics';
 import { SettingsManager, vscodePrompter } from './ui/SettingsManager';
 import { StatusBarManager } from './ui/StatusBarManager';
 import type { StatusSnapshot } from './ui/StatusModel';
@@ -63,6 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
   const executor = new ToolExecutor(registry);
   const agent = new AgentExecutor({
     providers, registry, executor, config, log: logger.scope('agent'), files, sqry, approvals, changes, conversation,
+    diagnose: editorDiagnostics,
     trusted: () => vscode.workspace.isTrusted,
     notifyChanged: (abs) => { for (const f of abs) { const r = sqry.rootFor(f); if (r) sqry.lifecycle.requestUpdate(r); } },
   });

@@ -19,6 +19,8 @@ export interface AssistantConfig {
     commandTimeoutMs: number;
     maxToolOutputChars: number;
     requirePlanApproval: boolean;
+    /** 'auto': guided pipeline for code changes with local models, tool loop otherwise. */
+    strategy: 'auto' | 'guided' | 'loop';
     testCommand: string;
     buildCommand: string;
   };
@@ -29,7 +31,7 @@ export const DEFAULT_CONFIG: AssistantConfig = {
   provider: 'ollama',
   localMode: true,
   allowedLocalHosts: [],
-  ollama: { endpoint: 'http://localhost:11434', model: 'qwen3:4b', think: 'off' },
+  ollama: { endpoint: 'http://localhost:11434', model: 'qwen3:4b-instruct-2507-q4_K_M', think: 'off' },
   models: {
     gemini: 'gemini-2.5-flash',
     groq: 'llama-3.3-70b-versatile',
@@ -58,6 +60,7 @@ export const DEFAULT_CONFIG: AssistantConfig = {
     commandTimeoutMs: 180000,
     maxToolOutputChars: 6000,
     requirePlanApproval: true,
+    strategy: 'auto',
     testCommand: '',
     buildCommand: '',
   },

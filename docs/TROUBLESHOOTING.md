@@ -6,8 +6,9 @@ Run **Local AI: Export Diagnostic Logs** and open the **Local AI Assistant** out
 | Symptom | Fix |
 |---|---|
 | "Ollama: not running" / `Cannot reach Ollama` | Start it: `ollama serve` (or launch the app). Check `localAI.ollama.endpoint`. Run **Check Ollama Status**. |
-| "model … is not installed" | **Download Ollama Model**, or `ollama pull qwen3:4b`. |
+| "model … is not installed" | **Download Ollama Model**, or `ollama pull qwen3:4b-instruct-2507-q4_K_M`. |
 | Endpoint blocked "not a local address" | Local Mode only allows loopback. For a LAN box add its hostname to `localAI.allowedLocalHosts`. |
+| Long pauses, then empty or half-finished answers | You are probably on `qwen3:4b`, which is a thinking-only build. Use `qwen3:4b-instruct-2507-q4_K_M`. |
 | Very slow / out of memory | Lower `localAI.model.contextSize` (4096), keep `localAI.ollama.think` = `off`, close other apps, use a smaller quantisation. |
 | The extension never switches to a cloud provider by itself | By design. Local Mode and "no fallback" are strict. |
 
@@ -25,8 +26,10 @@ Run **Local AI: Export Diagnostic Logs** and open the **Local AI Assistant** out
 ## Agent quality with a 4B model
 **Small-model tips**
 * Ask for one concrete thing; mention symbols or files in backticks (`` `HttpClient` ``) so retrieval is exact.
-* Keep plan approval on: the planning phase (read-only) is where small models do their best work. Reject and rephrase if the plan names files that don't exist.
-* If tool calls are malformed the extension feeds the exact parse problem back to the model; if it still loops, raise `localAI.agent.maxIterations` modestly or switch the model (e.g. a larger Qwen3/Qwen2.5-Coder) via **Select Model**.
+* Keep plan approval on. Reject and rephrase if the plan misses a file or changes the wrong one.
+* A step reported as **not changed** shows why. Rephrasing that part as its own request usually works.
+* Answered instead of implementing? Start the message with `/code`.
+* In the tool loop (questions, debugging), if tool calls are malformed the extension feeds the exact parse problem back to the model; if it still loops, raise `localAI.agent.maxIterations` modestly or switch the model (e.g. a larger Qwen3/Qwen2.5-Coder) via **Select Model**.
 * `localAI.context.maxTokens` ↑ gives more code, but costs context window and speed.
 * If you hit the step limit you get a summary of what was done and what remains.
 

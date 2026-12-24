@@ -19,6 +19,12 @@ export interface LLMProvider {
   checkStatus(signal?: AbortSignal): Promise<ProviderStatus>;
   /** Whether the configured model supports native tool calling (false => prompt-based fallback). */
   supportsNativeTools(): Promise<boolean>;
+  /** True for small local models: code changes then use the guided, harness-driven pipeline (strategy "auto"). */
+  readonly preferGuided?: boolean;
+  /** Tokens the model spends on hidden reasoning; kept free in the context window and added to the output limit. */
+  reasoningReserve?(): number;
+  /** A one-line warning when the configured model is a poor fit for agent work. */
+  modelAdvice?(): string | undefined;
   /** Stream a chat completion. Throws AssistantError on connection/auth problems. */
   chat(messages: ChatMessage[], options?: GenerationOptions): AsyncIterable<StreamEvent>;
 }

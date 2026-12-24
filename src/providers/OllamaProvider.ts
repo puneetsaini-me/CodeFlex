@@ -6,13 +6,24 @@ import { readNDJSON, ThinkStripper } from './streams';
 
 export interface PullProgress { status: string; completed?: number; total?: number }
 
+/**
+ * Ollama's short tags `qwen3:4b`, `qwen3:30b` and `qwen3:235b` point at the 2507 *thinking-only* checkpoints: they reason
+ * before every reply and ignore `think:false`. The non-thinking build is `qwen3:4b-instruct-2507-q4_K_M` (same size).
+ */
+const THINKING_ONLY_HINT = /^qwen3:(4b|30b|235b)$|-thinking\b/i;
+const REASONING_RESERVE_TOKENS = 3072;
+/** Keep the model loaded between steps and requests; reloading a 2.5 GB model costs more than any prompt. */
+const KEEP_ALIVE = '30m';
 const NATIVE_TOOL_NAME_HINT = /(qwen3|qwen2\.5|llama3\.[1-3]|llama4|mistral|mixtral|command-r|firefunction|hermes|granite|gpt-oss|smollm3|devstral|magistral)/i;
 
 export class OllamaProvider extends BaseProvider implements LLMProvider {
   readonly id = 'ollama' as const;
   readonly displayName = 'Ollama';
   readonly isLocal = true;
+  readonly preferGuided = true;
   private toolSupport = new Map<string, boolean>();
+  /** Models that returned reasoning although we asked for none. */
+  private forcedThinking = new Set<string>();
 
   protected override connectionError(e: any, url: string): AssistantError {
     const reason = e?.cause?.code ?? e?.code ?? e?.message ?? String(e);
@@ -26,6 +37,18 @@ export class OllamaProvider extends BaseProvider implements LLMProvider {
 
   private get base(): string { return this.cfg.ollama.endpoint.replace(/\/+$/, ''); }
   model(): string { return this.cfg.ollama.model; }
+
+  private thinkingOnly(model = this.model()): boolean { return this.forcedThinking.has(model) || THINKING_ONLY_HINT.test(model); }
+
+  reasoningReserve(): number {
+    if (!this.thinkingOnly() && this.cfg.ollama.think !== 'on') return 0;
+    return Math.min(REASONING_RESERVE_TOKENS, Math.floor(this.cfg.model.contextSize / 3));
+  }
+
+  modelAdvice(): string | undefined {
+    if (!this.thinkingOnly() || !/^qwen3:4b/i.test(this.model())) return undefined;
+    return `"${this.model()}" is Qwen's thinking-only build: it reasons before every step and ignores think=off. For faster, more reliable agent runs set localAI.ollama.model to qwen3:4b-instruct-2507-q4_K_M (same size).`;
+  }
 
   private static sameModel(installed: string, wanted: string): boolean {
     const norm = (m: string) => (m.includes(':') ? m : `${m}:latest`).toLowerCase();
@@ -59,9 +82,10 @@ export class OllamaProvider extends BaseProvider implements LLMProvider {
     let installed: string[] = [];
     try { installed = await this.listModels(signal); } catch { /* status only */ }
     const has = installed.some((m) => OllamaProvider.sameModel(m, model));
+    const advice = has ? this.modelAdvice() : undefined;
     return {
       provider: 'ollama', ok: has, model,
-      message: has ? `Ollama ${version} running · ${model} ready` : `Ollama ${version} running, but model "${model}" is not installed. Use "Local AI: Download Ollama Model".`,
+      message: has ? `Ollama ${version} running · ${model} ready${advice ? ` · ${advice}` : ''}` : `Ollama ${version} running, but model "${model}" is not installed. Use "Local AI: Download Ollama Model".`,
       details: { running: true, version, modelInstalled: has, installedModels: installed },
     };
   }
@@ -105,16 +129,23 @@ export class OllamaProvider extends BaseProvider implements LLMProvider {
 
   async *chat(messages: ChatMessage[], options: GenerationOptions = {}): AsyncIterable<StreamEvent> {
     const cfg = this.cfg;
+    const model = this.model();
     const body: any = {
-      model: this.model(),
+      model,
       messages: this.convert(messages),
       stream: true,
+      keep_alive: KEEP_ALIVE,
       options: {
         temperature: options.temperature ?? cfg.model.temperature,
         num_ctx: options.contextSize ?? cfg.model.contextSize,
-        num_predict: options.maxTokens ?? cfg.model.maxOutputTokens,
+        num_predict: (options.maxTokens ?? cfg.model.maxOutputTokens) + this.reasoningReserve(),
+        // Code repeats itself legitimately (braces, indentation, names): a repetition penalty corrupts it.
+        repeat_penalty: 1.0,
+        top_k: 20,
+        top_p: 0.8,
       },
     };
+    if (options.format) body.format = options.format;
     if (options.tools?.length) {
       body.tools = options.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
     }
@@ -136,10 +167,15 @@ export class OllamaProvider extends BaseProvider implements LLMProvider {
 
     const strip = new ThinkStripper();
     let usage: { inputTokens?: number; outputTokens?: number } | undefined;
+    let stopReason: string | undefined;
     try {
       for await (const line of readNDJSON(res.body)) {
         if (line.error) throw new AssistantError('PROVIDER_HTTP', `Ollama error: ${line.error}`);
         const msg = line.message;
+        if (body.think === false && (msg?.thinking || msg?.content?.includes('<think>')) && !this.forcedThinking.has(model)) {
+          this.forcedThinking.add(model);
+          this.deps.log.warn(`Model "${model}" reasons even with think=off; reserving extra tokens for it.`);
+        }
         if (msg?.content) {
           const t = strip.push(msg.content);
           if (t) yield { type: 'text', text: t };
@@ -147,7 +183,7 @@ export class OllamaProvider extends BaseProvider implements LLMProvider {
         for (const tc of msg?.tool_calls ?? []) {
           yield { type: 'toolCall', call: this.asCall(tc.function?.name ?? '', tc.function?.arguments, tc.id) };
         }
-        if (line.done) usage = { inputTokens: line.prompt_eval_count, outputTokens: line.eval_count };
+        if (line.done) { usage = { inputTokens: line.prompt_eval_count, outputTokens: line.eval_count }; stopReason = line.done_reason; }
       }
     } catch (e) {
       if (options.signal?.aborted) throw new AssistantError('CANCELLED', 'Generation stopped');
@@ -155,7 +191,7 @@ export class OllamaProvider extends BaseProvider implements LLMProvider {
     }
     const rest = strip.flush();
     if (rest) yield { type: 'text', text: rest };
-    yield { type: 'done', usage };
+    yield { type: 'done', usage, stopReason };
   }
 
   private post(body: unknown, signal?: AbortSignal): Promise<Response> {

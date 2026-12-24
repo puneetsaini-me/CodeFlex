@@ -49,6 +49,8 @@ export interface ChatMessage {
   toolCallId?: string;
   /** Tool messages: name of the tool. */
   name?: string;
+  /** The current request: never dropped when the history is trimmed to the context window. */
+  pinned?: boolean;
 }
 
 export interface GenerationOptions {
@@ -57,12 +59,15 @@ export interface GenerationOptions {
   contextSize?: number;
   tools?: ToolSpec[];
   signal?: AbortSignal;
+  /** Constrain the reply to JSON (Ollama structured outputs). Providers without support ignore it. */
+  format?: 'json' | JsonSchema;
 }
 
 export type StreamEvent =
   | { type: 'text'; text: string }
   | { type: 'toolCall'; call: ToolCall }
-  | { type: 'done'; usage?: { inputTokens?: number; outputTokens?: number } };
+  /** stopReason 'length' means the reply was cut off by the output limit and must not be treated as complete. */
+  | { type: 'done'; usage?: { inputTokens?: number; outputTokens?: number }; stopReason?: string };
 
 export interface ProviderStatus {
   provider: ProviderId;

@@ -36,38 +36,42 @@ export class TokenBudgetManager {
   /**
    * Returns a copy of `messages` that fits `maxTokens`:
    *  1. shrink old tool results (oldest first),
-   *  2. drop the oldest assistant/tool exchanges (never splitting a tool call from its results),
-   *  3. as a last resort truncate the first user message (the retrieved context).
-   * The system message(s) and the most recent exchange are always kept.
+   *  2. drop the oldest messages - earlier turns first, then this turn's old exchanges (never splitting a tool call
+   *     from its results),
+   *  3. as a last resort truncate the current request (its retrieved context).
+   * The system message(s), the current request (`pinned`, else the first user message) and the latest exchange are kept.
    */
   fit(messages: ChatMessage[], maxTokens: number): ChatMessage[] {
     const out = messages.map((m) => ({ ...m }));
     if (this.total(out) <= maxTokens) return out;
 
-    const firstUser = out.findIndex((m) => m.role === 'user');
-    const lastAssistant = (() => { for (let i = out.length - 1; i >= 0; i--) if (out[i].role === 'assistant') return i; return -1; })();
+    const pinned = out.findIndex((m) => m.pinned);
+    let anchor = pinned !== -1 ? pinned : out.findIndex((m) => m.role === 'user');
+    const lastAssistant = () => { for (let i = out.length - 1; i >= 0; i--) if (out[i].role === 'assistant') return i; return -1; };
 
     // 1. compact old tool outputs
-    for (let i = firstUser + 1; i < out.length && this.total(out) > maxTokens; i++) {
+    const latest = lastAssistant();
+    for (let i = anchor + 1; i < out.length && this.total(out) > maxTokens; i++) {
       const m = out[i];
-      if (m.role === 'tool' && i < lastAssistant && m.content.length > 300 && !m.content.startsWith(COMPACT_MARK)) {
+      if (m.role === 'tool' && i < latest && m.content.length > 300 && !m.content.startsWith(COMPACT_MARK)) {
         m.content = `${COMPACT_MARK}: ${m.content.length} chars] ${m.content.slice(0, 160).replace(/\s+/g, ' ')}…`;
       }
     }
-    // 2. drop oldest exchanges after the first user message
+    // 2. drop the oldest messages
     while (this.total(out) > maxTokens) {
-      const start = out.findIndex((m, i) => i > firstUser && (m.role === 'assistant' || m.role === 'tool' || m.role === 'user'));
-      if (start === -1 || start >= lastAssistant) break;
+      const keepFrom = lastAssistant();
+      const start = out.findIndex((m, i) => i !== anchor && m.role !== 'system');
+      if (start === -1 || (keepFrom !== -1 && start >= keepFrom) || (keepFrom === -1 && start >= out.length - 1)) break;
       let end = start + 1;
       if (out[start].role === 'assistant' && out[start].toolCalls?.length) while (end < out.length && out[end].role === 'tool') end++;
-      if (end > lastAssistant) break;
+      if (keepFrom !== -1 && end > keepFrom) break;
       out.splice(start, end - start);
-      return this.fit(out, maxTokens);
+      if (start < anchor) anchor -= Math.min(end, anchor) - start;
     }
-    // 3. truncate the first user message
-    if (this.total(out) > maxTokens && firstUser !== -1) {
-      const others = this.total(out) - estimateMessageTokens(out[firstUser]);
-      out[firstUser].content = truncateToTokens(out[firstUser].content, Math.max(300, maxTokens - others));
+    // 3. truncate the current request
+    if (this.total(out) > maxTokens && anchor >= 0) {
+      const others = this.total(out) - estimateMessageTokens(out[anchor]);
+      out[anchor].content = truncateToTokens(out[anchor].content, Math.max(300, maxTokens - others));
     }
     return out;
   }

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { ConfigSource } from '../config/Settings';
 import { ContextBuilder, ContextPackage } from '../context/ContextBuilder';
+import { analyzeQuery } from '../context/QueryAnalyzer';
 import { TokenBudgetManager, estimateTokens } from '../context/TokenBudgetManager';
 import { NativeToolsUnsupportedError } from '../providers/LLMProvider';
 import type { ProviderManager } from '../providers/ProviderManager';
@@ -10,11 +11,13 @@ import type { ChangeTracker } from '../tools/ChangeTracker';
 import { newRunState, ToolContext } from '../tools/ToolTypes';
 import type { WorkspaceFiles } from '../tools/WorkspaceFiles';
 import type { ChatMessage, ToolCall, ToolSpec } from '../types';
-import { AssistantError, errorMessage, isAbort, toUserMessage } from '../utils/ErrorHandler';
+import { AssistantError, isAbort, toUserMessage } from '../utils/ErrorHandler';
 import type { ScopedLogger } from '../utils/Logger';
 import { AgentPlanner } from './AgentPlanner';
 import type { ConversationManager } from './ConversationManager';
+import { DiagnosticItem, GuidedImplementer } from './guided/GuidedImplementer';
 import { NUDGE_FAILURES, NUDGE_FIX, NUDGE_STOP, NUDGE_VERIFY, PLAN_APPROVED, Phase, systemPrompt } from './Prompts';
+import { renderForModel } from './ResultFormatter';
 import { parseToolCalls } from './ToolCallParser';
 import type { ExecutedTool, ToolExecutor } from './ToolExecutor';
 import type { ToolRegistry } from './ToolRegistry';
@@ -53,11 +56,16 @@ export interface AgentDeps {
   conversation: ConversationManager;
   trusted: () => boolean;
   notifyChanged: (abs: string[]) => void;
+  /** Errors from the editor's language services, used to verify changes (only available inside VS Code). */
+  diagnose?: (absPaths: string[]) => Promise<DiagnosticItem[]>;
 }
 
 const MAX_CALLS_PER_TURN = 4;
 /** When tool schemas would eat too much of a small context window, only the core tools are offered. */
 const CORE_TOOLS = new Set(['read_file', 'search_files', 'list_files', 'search_symbols', 'find_definition', 'find_references', 'get_symbol_context', 'get_repository_structure', 'edit_file', 'create_file', 'run_tests', 'execute_terminal_command']);
+/** A small model chooses far better from a short menu. */
+const SMALL_READ_TOOLS = ['read_file', 'search_files', 'list_files', 'find_definition', 'find_references', 'get_symbol_context'];
+const SMALL_ACT_TOOLS = [...SMALL_READ_TOOLS, 'edit_file', 'create_file', 'run_tests', 'inspect_build_errors', 'execute_terminal_command'];
 
 export class AgentExecutor {
   private readonly planner = new AgentPlanner();
@@ -99,15 +107,40 @@ export class AgentExecutor {
     try {
       const provider = providers.active(); // throws LOCAL_MODE_BLOCKED for cloud providers in local mode
       log.info(`Agent run started (provider=${provider.id}, model=${provider.model()})`);
+      const advice = provider.modelAdvice?.();
+      if (advice) { log.warn(advice); emit({ type: 'status', message: advice }); }
+      const small = !!provider.preferGuided;
+      const analysis = analyzeQuery(request);
+      const task = analysis.raw; // without a /code or /ask prefix
 
       // ---- 1. context --------------------------------------------------------------------------------------
       emit({ type: 'status', message: 'Retrieving relevant code…' });
       const builder = new ContextBuilder({ files: this.d.files, sqry: this.d.sqry, config: cfg(), log, signal });
-      const pkg: ContextPackage = await builder.build(request, cfg().context.maxTokens);
+      const pkg: ContextPackage = await builder.build(task, cfg().context.maxTokens, analysis);
       emit({ type: 'context', source: pkg.source, intent: pkg.intent, tokens: pkg.tokens, files: pkg.snippets.map((s) => ({ file: s.file, startLine: s.startLine, endLine: s.endLine, reason: s.reason })), notes: pkg.notes });
       log.info(`Context: intent=${pkg.intent} source=${pkg.source} snippets=${pkg.snippets.length} tokens=${pkg.tokens}`);
 
-      // ---- 2. mode + messages ------------------------------------------------------------------------------
+      const toolContext = (): ToolContext => ({
+        files: this.d.files, sqry: this.d.sqry, config: cfg(), log, signal, approvals: this.d.approvals, changes: this.d.changes, state,
+        notifyChanged: this.d.notifyChanged, trusted: this.d.trusted,
+      });
+
+      // ---- 2. guided implementation: the harness drives, the model fills in --------------------------------
+      const strategy = cfg().agent.strategy;
+      if (analysis.wantsEdit && this.d.trusted() && (strategy === 'guided' || (strategy === 'auto' && small))) {
+        const guided = new GuidedImplementer({
+          provider, config: cfg(), files: this.d.files, log, approvals: this.d.approvals, executor: this.d.executor,
+          toolContext: toolContext(), emit, signal, diagnose: this.d.diagnose,
+        });
+        const outcome = await guided.run(task, analysis, pkg, this.d.conversation.all());
+        result.iterations = outcome.llmCalls;
+        result.toolCalls = outcome.toolCalls;
+        if (outcome.handled) { result.planRejected = outcome.planRejected; return finish(outcome.text); }
+        log.warn('Guided mode could not get a usable plan; falling back to the tool loop.');
+        emit({ type: 'status', message: 'Could not build a reliable plan — continuing step by step with tools.' });
+      }
+
+      // ---- 3. tool loop: mode + messages -------------------------------------------------------------------
       let mode: 'native' | 'prompt' = (await provider.supportsNativeTools().catch(() => false)) ? 'native' : 'prompt';
       const intent = pkg.intent;
       const readOnly = this.planner.isReadOnly(intent);
@@ -119,13 +152,18 @@ export class AgentExecutor {
 
       const conv: ChatMessage[] = [
         ...this.d.conversation.history(Math.floor(ctxWindow * 0.15)),
-        { role: 'user', content: `${request}\n\n${pkg.text}` },
+        { role: 'user', content: `${task}\n\n${pkg.text}`, pinned: true },
       ];
+      const current = conv[conv.length - 1];
 
       const specsFor = (): ToolSpec[] => {
         const cats = phase === 'plan' ? (['read'] as const) : readOnly ? (['read', 'exec'] as const) : (['read', 'write', 'exec'] as const);
         let specs = this.d.registry.specs([...cats]);
-        if (estimateTokens(JSON.stringify(specs)) > ctxWindow * 0.3) specs = specs.filter((s) => CORE_TOOLS.has(s.name));
+        if (small) {
+          const offered = new Set(phase === 'plan' || readOnly ? SMALL_READ_TOOLS : SMALL_ACT_TOOLS);
+          if (intent === 'architecture') offered.add('get_repository_structure');
+          specs = specs.filter((s) => offered.has(s.name));
+        } else if (estimateTokens(JSON.stringify(specs)) > ctxWindow * 0.3) specs = specs.filter((s) => CORE_TOOLS.has(s.name));
         return specs;
       };
 
@@ -142,20 +180,22 @@ export class AgentExecutor {
         return wire;
       };
 
-      // ---- 3. loop ------------------------------------------------------------------------------------------
+      // ---- 4. loop ------------------------------------------------------------------------------------------
       const maxIter = cfg().agent.maxIterations;
       const seen = new Map<string, number>();
       let verifyNudges = 0; let failStreak = 0; let failureNudged = false; let toolsDisabled = false; let stopNudged = false;
       let planPhaseIters = 0;
+      let cutOffNudged = false; let emptyNudged = false;
 
       while (result.iterations < maxIter) {
         if (signal.aborted) throw new AssistantError('CANCELLED', 'Stopped');
         result.iterations++;
         emit({ type: 'iteration', n: result.iterations, max: maxIter, phase, mode });
         const specs = specsFor();
-        const sys = systemPrompt({ mode, specs, phase, rootNames, readOnlyIntent: readOnly, localMode: this.d.providers.active().isLocal });
+        const sys = systemPrompt({ mode, specs, phase, rootNames, readOnlyIntent: readOnly, localMode: this.d.providers.active().isLocal, small });
         const toolOverhead = mode === 'native' && !toolsDisabled ? estimateTokens(JSON.stringify(specs)) : 0;
-        const inputBudget = ctxWindow - cfg().model.maxOutputTokens - toolOverhead - estimateTokens(sys);
+        // Small models: keep a margin, because code often costs more tokens than the estimate and Ollama truncates silently.
+        const inputBudget = Math.floor((ctxWindow - cfg().model.maxOutputTokens - (provider.reasoningReserve?.() ?? 0)) * (small ? 0.9 : 1)) - toolOverhead - estimateTokens(sys);
         const wire = toWire(sys);
         const system = wire.shift()!;
         const fitted = [system, ...this.budget.fit(wire, Math.max(1000, inputBudget))];
@@ -163,12 +203,14 @@ export class AgentExecutor {
         let text = '';
         const calls: ToolCall[] = [];
         let streamed = '';
+        let cutOff = false;
         try {
           for await (const ev of provider.chat(fitted, { tools: mode === 'native' && !toolsDisabled ? specs : undefined, signal, temperature: cfg().model.temperature, maxTokens: cfg().model.maxOutputTokens, contextSize: cfg().model.contextSize })) {
             if (ev.type === 'text') {
               text += ev.text;
               if (mode === 'native' && !text.includes('<tool_call')) { streamed += ev.text; emit({ type: 'text', delta: ev.text }); }
             } else if (ev.type === 'toolCall') calls.push(ev.call);
+            else if (ev.type === 'done') cutOff = ev.stopReason === 'length';
           }
         } catch (e) {
           if (e instanceof NativeToolsUnsupportedError) {
@@ -195,6 +237,18 @@ export class AgentExecutor {
           continue;
         }
 
+        // A reply that stopped at the output limit, or said nothing, is not an answer.
+        if (!calls.length && cutOff && !cutOffNudged && result.iterations < maxIter) {
+          cutOffNudged = true;
+          conv.push({ role: 'assistant', content: cleanText.slice(0, 600) }, { role: 'user', content: 'Your reply was cut off by the length limit. Make one tool call, or answer briefly.' });
+          continue;
+        }
+        if (!calls.length && !cleanText && small && !emptyNudged && result.iterations < maxIter) {
+          emptyNudged = true;
+          conv.push({ role: 'user', content: 'Your reply was empty. Make the next tool call, or give your answer.' });
+          continue;
+        }
+
         // ---- no tool calls: planning result / verification gate / final answer ---------------------------
         if (!calls.length) {
           if (phase === 'plan') {
@@ -210,6 +264,8 @@ export class AgentExecutor {
             emit({ type: 'planDecision', approved });
             if (!approved) { result.planRejected = true; return finish(`${plan}\n\nPlan not approved — no files were changed. Tell me what to adjust and I will revise it.`); }
             planApproved = true; phase = 'act';
+            // Keep the approved plan inside the pinned request so trimming can never lose it.
+            current.content = `${task}\n\n## Approved plan\n${plan}\n\n${pkg.text}`;
             conv.push({ role: 'assistant', content: cleanText }, { role: 'user', content: PLAN_APPROVED });
             continue;
           }
@@ -224,10 +280,7 @@ export class AgentExecutor {
         // ---- tool calls ---------------------------------------------------------------------------------
         const batch = calls.slice(0, MAX_CALLS_PER_TURN);
         conv.push({ role: 'assistant', content: cleanText, toolCalls: batch });
-        const baseCtx: ToolContext = {
-          files: this.d.files, sqry: this.d.sqry, config: cfg(), log, signal, approvals: this.d.approvals, changes: this.d.changes, state,
-          notifyChanged: this.d.notifyChanged, trusted: this.d.trusted,
-        };
+        const baseCtx = toolContext();
         for (const call of batch) {
           if (signal.aborted) throw new AssistantError('CANCELLED', 'Stopped');
           const tool = this.d.registry.get(this.d.registry.resolveName(call.name) ?? call.name);
@@ -236,7 +289,7 @@ export class AgentExecutor {
           result.toolCalls++;
 
           let ex: ExecutedTool;
-          const sig = `${call.name}:${stableJson(call.arguments)}:${category === 'read' ? state.filesChanged.size : 'x'}`;
+          const sig = `${call.name}:${stableJson(call.arguments)}:${category === 'read' ? state.changeCount : 'x'}`;
           const n = (seen.get(sig) ?? 0) + 1; seen.set(sig, n);
 
           if (category === 'write' && !planApproved && !planDeclined) {
@@ -255,8 +308,10 @@ export class AgentExecutor {
             ex = await this.d.executor.execute(call, baseCtx);
           }
           emit({ type: 'toolEnd', id: call.id, name: ex.call.name, ok: ex.result.ok, summary: ex.summary, durationMs: ex.durationMs, truncated: ex.truncated });
-          conv.push({ role: 'tool', content: ex.content, toolCallId: call.id, name: ex.call.name });
+          conv.push({ role: 'tool', content: small ? renderForModel(ex.call.name, ex.result, cfg().agent.maxToolOutputChars) : ex.content, toolCallId: call.id, name: ex.call.name });
           failStreak = ex.result.ok ? 0 : failStreak + 1;
+          // After a failed edit the model is told to re-read the file: do not reject that as a duplicate.
+          if (category === 'write' && !ex.result.ok) for (const k of [...seen.keys()]) if (k.startsWith('read_file:')) seen.delete(k);
         }
         if (calls.length > MAX_CALLS_PER_TURN) conv.push({ role: 'user', content: `Only the first ${MAX_CALLS_PER_TURN} tool calls were executed; request the rest in the next step if still needed.` });
         if (failStreak >= 4 && !failureNudged) { failureNudged = true; conv.push({ role: 'user', content: NUDGE_FAILURES }); }

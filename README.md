@@ -3,7 +3,7 @@
 A local-first AI coding assistant extension for Cursor / VS Code.
 
 * **Code intelligence:** [Sqry](https://github.com/verivus-oss/sqry) (AST-based code index and graph) — managed entirely by the extension. You never start Sqry or run an indexing command.
-* **Default model:** Ollama + `qwen3:4b`, running on your machine.
+* **Default model:** Ollama + `qwen3:4b-instruct-2507-q4_K_M` (Qwen3 4B, non-thinking), running on your machine.
 * **Optional cloud providers:** OpenRouter, Google AI Studio (Gemini), Groq, OpenAI, Anthropic Claude — only when you select them *and* turn off Local Mode.
 * **Agent:** retrieves the relevant code through Sqry, plans, edits files, runs tests, fixes failures, and summarises — with approvals, change review and revert.
 
@@ -13,7 +13,7 @@ A local-first AI coding assistant extension for Cursor / VS Code.
 
 ```bash
 # 1. Prerequisites: Node.js >= 18, git, Ollama (https://ollama.com), internet once for installs
-ollama pull qwen3:4b            # one-time model download (~2.5 GB)
+ollama pull qwen3:4b-instruct-2507-q4_K_M   # one-time model download (~2.5 GB)
 
 # 2. Build, test, package
 npm install
@@ -60,7 +60,8 @@ All settings live under `localAI.*` (Settings UI → "Local AI Assistant"). The 
 | `localAI.provider` | `ollama` | `ollama`, `gemini`, `groq`, `openrouter`, `openai`, `anthropic` — switching needs no restart |
 | `localAI.localMode` | `true` | Blocks every cloud request and any non-loopback LLM endpoint |
 | `localAI.allowedLocalHosts` | `[]` | Extra trusted hosts (e.g. a LAN GPU box) allowed in Local Mode |
-| `localAI.ollama.endpoint` / `.model` | `http://localhost:11434` / `qwen3:4b` | |
+| `localAI.ollama.endpoint` / `.model` | `http://localhost:11434` / `qwen3:4b-instruct-2507-q4_K_M` | The short tag `qwen3:4b` is a thinking-only build |
+| `localAI.agent.strategy` | `auto` | `auto`, `guided`, `loop` — see below |
 | `localAI.ollama.think` | `off` | Qwen3 thinking off = much faster on small machines |
 | `localAI.model.contextSize` | `8192` | `num_ctx` sent to Ollama; raise only if you have the RAM |
 | `localAI.context.maxTokens` | `3500` | Budget of the retrieved context package per request |
@@ -68,6 +69,23 @@ All settings live under `localAI.*` (Settings UI → "Local AI Assistant"). The 
 | `localAI.agent.*` | 14 iterations, 30 s tools, 180 s commands, plan approval on | Execution limits |
 
 API keys are **never** settings: use "Set Cloud Provider API Key" (SecretStorage).
+
+## Getting the most out of a 4B model
+
+With a local model, a request to change code runs as a **guided pipeline** instead of a free tool loop. The extension does everything it can deterministically and gives the model one narrow job per call:
+
+1. **Gather** — ranks files (Sqry, names, identifiers, imports) and builds outlines, so the model never has to go looking.
+2. **Plan** — one JSON reply, constrained by schema. Paths are checked and steps ordered by dependency; you approve it.
+3. **Edit one file per call** — small files are rewritten whole, large ones use SEARCH/REPLACE with whitespace-tolerant matching. Placeholders (`// ...`), dropped functions, duplicate definitions, cut-off and empty replies are rejected with a specific reason and retried. A file that still does not parse is restored.
+4. **Verify and repair** — editor diagnostics, build and tests. Only *new* failures are fed back; a fix that makes things worse is undone.
+
+Tips:
+* One feature per message, naming the behaviour ("throw `RangeError` if the discount is outside 0–100"). Put names in backticks.
+* Prefix `/code` to force an implementation, `/ask` to force a read-only answer.
+* Keep tests in the project: they are the model's best feedback.
+* Read the plan before approving. A wrong plan is the one thing the harness cannot repair.
+
+**Measure instead of guessing.** `npm run eval -- --runs 3` runs your real model on small feature tasks graded by hidden tests. Compare `--model` tags or `--strategy guided` against `loop`, add your own tasks in `scripts/eval/tasks.ts`, and use `--verbose` to see every prompt and reply.
 
 ## How Local Mode works (and what it can't promise)
 
@@ -88,12 +106,13 @@ It **cannot** control Cursor's own telemetry/network behaviour, other extensions
 | Ollama / OpenAI / Groq / Anthropic / Gemini adapters (streaming, tool calls, errors) | Protocol-accurate **mock servers** — *not* the live services |
 | Local Mode enforcement, no cloud fallback, secrets handling, log redaction | Unit tests |
 | Extension activation, commands, view provider, webview protocol, manifest ↔ code consistency | VS Code API mock; production bundle smoke-tested in Node |
-| **Real Qwen3:4B quality** (tool-call reliability, answer quality, speed) | **Not run** — see below |
+| Guided pipeline (planning, edits, rejected replies, repair, restore, CRLF) | Scripted small-model replies with real tools, `node --test` runs and real Sqry retrieval (`test/unit/guided.test.ts`) |
+| **Real Qwen3:4B quality** (plan quality, edit success rate, speed) | **Not run** — measure with `npm run eval` |
 | **Real Cursor/VS Code host** (`npm run test:e2e`), visual UI | **Not run** — harness provided |
 | macOS/Windows Sqry install paths | Implemented from Sqry's installer scripts; **not run** |
 | Live cloud APIs | **Not run** (no keys) |
 
-To close the gaps on your machine: pull the model, `SQRY_BIN=$(which sqry) npm run test:e2e`, then walk through the acceptance workflow in docs/INSTALLATION.md. If Qwen3:4B struggles with tool calls, see *Small-model tips* in docs/TROUBLESHOOTING.md.
+To close the gaps on your machine: pull the model, `npm run eval`, `SQRY_BIN=$(which sqry) npm run test:e2e`, then walk through the acceptance workflow in docs/INSTALLATION.md. If Qwen3:4B struggles with tool calls, see *Small-model tips* in docs/TROUBLESHOOTING.md.
 
 ## Documentation
 

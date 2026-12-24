@@ -147,7 +147,7 @@ export class SettingsManager {
       const pick = await vscode.window.showQuickPick(items, { placeHolder: 'Select an Ollama model' });
       if (!pick) return undefined;
       if (pick.download) {
-        const name = await vscode.window.showInputBox({ prompt: 'Ollama model tag to download (needs internet once)', value: 'qwen3:4b', ignoreFocusOut: true });
+        const name = await vscode.window.showInputBox({ prompt: 'Ollama model tag to download (needs internet once)', value: 'qwen3:4b-instruct-2507-q4_K_M', ignoreFocusOut: true });
         return name?.trim() ? { download: name.trim() } : undefined;
       }
       await this.set('ollama.model', pick.model);

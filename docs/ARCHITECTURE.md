@@ -34,6 +34,8 @@ Pipeline per request: **QueryAnalyzer** (intent, identifiers, files, domain-conc
 
 `explore → plan (code changes only) → approve → implement → verify → summarise`.
 
+Two strategies run this flow. Providers marked `preferGuided` (Ollama) use the **guided pipeline** (`src/agent/guided`) for code changes: the harness gathers files, validates a schema-constrained plan, asks for one file per call, rejects bad replies with a reason, syntax-checks and restores, then verifies against a baseline and repairs. It needs no tool calling. Questions, debugging without a change request, cloud providers, and `localAI.agent.strategy: loop` use the **tool loop** below; it is also the fallback when no usable plan comes back.
+
 * Read-only questions never get write tools. Change requests start in a **planning phase with read tools only**; the plan is shown and must be approved (`localAI.agent.requirePlanApproval`).
 * Tool calling is **native when the model supports it** (Ollama `/api/show` capabilities), otherwise **prompt-based** (`<tool_call>` JSON). A forgiving parser (`ToolCallParser`) also catches calls emitted as text by models that have native support. Every call is schema-validated (with coercion of `"5"` → 5), invalid calls return structured errors the model can correct.
 * Guards: duplicate-call short-circuit, failure-streak nudges, max 4 calls per turn, iteration limit with a final tool-free summary turn, cancellation everywhere.

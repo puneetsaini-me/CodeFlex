@@ -35,8 +35,7 @@ function numbered(lines: string[], start: number): string {
 export class ContextBuilder {
   constructor(private readonly env: RetrievalEnv) {}
 
-  async build(request: string, maxTokens: number): Promise<ContextPackage> {
-    const analysis = analyzeQuery(request);
+  async build(request: string, maxTokens: number, analysis: QueryAnalysis = analyzeQuery(request)): Promise<ContextPackage> {
     const retriever = new CodeRetriever(this.env);
     const { candidates, notes, usedSqry } = await retriever.retrieve(analysis);
     const ranked = rankCandidates(candidates, analysis, { maxTotal: 14 });

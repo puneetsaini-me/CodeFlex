@@ -25,7 +25,21 @@ export interface SystemPromptOptions {
   /** The request is a question about the code, not a change. */
   readOnlyIntent: boolean;
   localMode: boolean;
+  /** Small local model: shorter rules that only mention the tools it is offered. */
+  small?: boolean;
 }
+
+const BASE_RULES = [
+  '- Ground every statement in the repository. Start from the "Retrieved repository context" in the user message; use tools for anything it does not show. Never invent file paths, symbols or code.',
+  '- Prefer find_definition / find_references / get_symbol_context / search_symbols over reading whole files. read_file with line ranges when you do need a file.',
+  '- Call tools one step at a time and use their results. Do not repeat a call you already made.',
+  '- Refer to code as path:line. Keep answers concise and concrete.',
+];
+const SMALL_RULES = [
+  '- Use only facts from the code shown to you or from tool results. Never invent file paths or names.',
+  '- Make ONE tool call, wait for the result, then decide the next step.',
+  '- Answer briefly and refer to code as path:line.',
+];
 
 export function systemPrompt(o: SystemPromptOptions): string {
   const lines: string[] = [
@@ -33,16 +47,18 @@ export function systemPrompt(o: SystemPromptOptions): string {
     `Workspace: ${o.rootNames.join(', ') || '(none)'}. All paths are relative to the workspace root.`,
     '',
     'Rules:',
-    '- Ground every statement in the repository. Start from the "Retrieved repository context" in the user message; use tools for anything it does not show. Never invent file paths, symbols or code.',
-    '- Prefer find_definition / find_references / get_symbol_context / search_symbols over reading whole files. read_file with line ranges when you do need a file.',
-    '- Call tools one step at a time and use their results. Do not repeat a call you already made.',
-    '- Refer to code as path:line. Keep answers concise and concrete.',
+    ...(o.small ? SMALL_RULES : BASE_RULES),
   ];
   if (o.readOnlyIntent) lines.push('- This is a question: do not modify files. Explain what you found.');
   else if (o.phase === 'plan') {
     lines.push(
       '- PLANNING PHASE: you may only use read tools. Explore the code that is relevant (definitions, callers, similar patterns, error handling, tests), then reply with a plan and NO tool call:',
       '  ## Plan\n  1. <step>\n  2. <step>\n  ## Files\n  - path — what changes\n  ## Tests\n  - which tests to add or run',
+    );
+  } else if (o.small) {
+    lines.push(
+      '- Edit with edit_file: copy old_string from the file (without the "N| " line numbers). Create new files with create_file.',
+      '- After editing, call run_tests. If it fails, fix the cause and run it again. Then summarise what changed.',
     );
   } else {
     lines.push(

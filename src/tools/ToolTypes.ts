@@ -16,6 +16,8 @@ export const fail = (error: string, hint?: string, details?: unknown): ToolResul
 /** Mutable per-run state shared by tools and the agent loop (used to enforce "verify your changes"). */
 export interface AgentRunState {
   filesChanged: Set<string>;
+  /** Bumped on every modification, so reading a file again after editing it is never treated as a duplicate. */
+  changeCount?: number;
   /** true once tests/build were run after the latest modification */
   verifiedSinceChange: boolean;
   lastTest?: { command: string; exitCode: number | null; passed?: number; failed?: number };
@@ -43,5 +45,5 @@ export interface Tool<A = any> {
 }
 
 export function newRunState(): AgentRunState {
-  return { filesChanged: new Set(), verifiedSinceChange: true };
+  return { filesChanged: new Set(), verifiedSinceChange: true, changeCount: 0 };
 }
