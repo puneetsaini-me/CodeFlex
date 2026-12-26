@@ -3,7 +3,7 @@
   "displayName": "Local AI Assistant (Sqry + Ollama)",
   "description": "Local-first AI coding assistant for Cursor: Sqry code intelligence + Ollama (Qwen3 4B) with optional cloud providers.",
   "version": "0.2.1",
-  "publisher": "local-ai",
+  "publisher": "puneetsaini-me",
   "license": "MIT",
   "engines": {
     "vscode": "^1.85.0",
