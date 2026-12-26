@@ -110,7 +110,10 @@ export class AgentExecutor {
       const advice = provider.modelAdvice?.();
       if (advice) { log.warn(advice); emit({ type: 'status', message: advice }); }
       const small = !!provider.preferGuided;
-      const analysis = analyzeQuery(request);
+      // A bare "yes" answers the previous reply: carry on with that request instead of searching for "yes".
+      const previous = this.d.conversation.all().at(-1);
+      const agreed = !!previous && /^\W*(yes|yeah|yep|sure|ok|okay|please do)(\s+please)?\W*$/i.test(request);
+      const analysis = analyzeQuery(agreed ? previous!.user : request);
       const task = analysis.raw; // without a /code or /ask prefix
 
       // ---- 1. context --------------------------------------------------------------------------------------

@@ -4,6 +4,7 @@ import { walkFiles, readTextFile } from '../tools/FileSearch';
 import { errorMessage } from '../utils/ErrorHandler';
 import { CodeRetriever, RetrievalEnv } from './CodeRetriever';
 import { rankCandidates } from './ContextRanker';
+import { declarations } from './Outline';
 import { analyzeQuery, Intent, QueryAnalysis } from './QueryAnalyzer';
 import { estimateTokens, truncateToTokens } from './TokenBudgetManager';
 
@@ -46,9 +47,10 @@ export class ContextBuilder {
     const snippets: ContextSnippet[] = [];
     let truncated = false;
 
-    // Architecture questions get an overview first (bounded to ~40% of the budget).
-    if (analysis.intent === 'architecture') {
-      const ov = await this.overview(Math.floor(maxTokens * 0.4));
+    // Repository questions, and questions that match no code, get an overview: never tell the model the repo is empty.
+    const needsOverview = analysis.intent === 'architecture' || (!ranked.length && !analysis.wantsEdit);
+    if (needsOverview) {
+      const ov = await this.overview(Math.floor(maxTokens * (ranked.length ? 0.4 : 0.85)));
       if (ov) { parts.push(ov); budget -= estimateTokens(ov); }
     }
 
@@ -79,7 +81,7 @@ export class ContextBuilder {
     if (snippetBlocks.length) parts.push(`## Relevant code\n${snippetBlocks.join('\n\n')}`);
     const rel = [...new Set(relations)].slice(0, 10);
     if (rel.length && budget > 40) parts.push(`## Relationships\n${rel.map((r) => `- ${r}`).join('\n')}`);
-    if (!snippetBlocks.length && analysis.intent !== 'architecture') parts.push('## Relevant code\nNo matching code was found automatically. Use the search tools (search_symbols, search_files, list_files) to explore.');
+    if (!snippetBlocks.length && !needsOverview) parts.push('## Relevant code\nNo matching code was found automatically. Use the search tools (search_symbols, search_files, list_files) to explore.');
     if (notes.length) parts.push(`## Notes\n${notes.map((n) => `- ${n}`).join('\n')}`);
 
     const text = `${header}\n${parts.join('\n\n')}`.trim();
@@ -115,6 +117,12 @@ export class ContextBuilder {
         lines.push(`\n### ${kf} (first ${take} lines)\n\`\`\`\n${t.split(/\r?\n/).slice(0, take).join('\n')}\n\`\`\``);
         if (kf !== 'README.md' && lines.length > 12) break;
       }
+      // What the main source files define: enough to explain a project that has a thin README or none.
+      const source = list.filter((f) => /\.(js|jsx|ts|tsx|mjs|cjs|py|java|kt|go|rs|c|cpp|cs|rb|php|swift)$/i.test(f) && !/(test|spec|\.d\.ts|\.min\.)/i.test(f))
+        .sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b)).slice(0, 20);
+      const defined = source.map((f) => `- ${f}: ${declarations(readTextFile(path.join(root, f)) ?? '').slice(0, 6).map((d) => d.name).join(', ')}`);
+      if (defined.length) lines.push(`\n### Main source files and what they define\n${defined.join('\n')}`);
+      if (!list.length) lines.push(`The open folder ${root} has no readable files (check that the right folder is open).`);
       blocks.push(lines.join('\n'));
     }
     return blocks.length ? truncateToTokens(blocks.join('\n\n'), maxTokens) : undefined;

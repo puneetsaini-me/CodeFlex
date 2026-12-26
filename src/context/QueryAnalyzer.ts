@@ -44,7 +44,7 @@ const CONCEPTS: Array<[RegExp, string[]]> = [
 
 const FILE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|py|java|kt|go|rs|c|h|cc|cpp|hpp|cs|rb|php|swift|json|ya?ml|toml|md|xml|gradle|sql|sh|html|css|vue|svelte)$/i;
 
-const RE_ARCH = /\b(architecture|architectural|overview|high[- ]level|structure of|how is (this|the) (repo|repository|project|codebase|code) (organi[sz]ed|structured|laid out)|explain (this|the) (repo|repository|project|codebase)|what does (this|the) (repo|repository|project|codebase) do|big picture)\b/i;
+const RE_ARCH = /\b((explain|describe|summari[sz]e|understand|walk me through|tell me about|overview of)\b[^?.]{0,30}\b(repo|repository|project|codebase|code base|app|application)|what (does|is) (this|the|my|our|the current|this current) (repo|repository|project|codebase|app|application)|what (the |this |my )?(current )?(repo|repository|project|codebase) (does|is)|architecture|architectural|overview|high[- ]level|structure of|how is (this|the) (repo|repository|project|codebase|code) (organi[sz]ed|structured|laid out)|explain (this|the) (repo|repository|project|codebase)|what does (this|the) (repo|repository|project|codebase) do|big picture)\b/i;
 const RE_LOCATE = /^\W*(please\s+)?(where|find|locate|which (file|class|function|module)|show me|who (calls|uses)|what (calls|uses)|look for|search for|list (all )?(the )?(usages|references|callers))\b|\bwhere (is|are|do|does|can)\b/i;
 
 // An imperative or a polite request: "add …", "could you please add …", "I would like you to add …", "we need to add …".
@@ -73,7 +73,7 @@ function classify(text: string): { intent: Intent; wantsEdit: boolean } {
   const declarative = !answerOnly && !RE_ASKING.test(text) && RE_FEATURE.test(text);
   const edit = (intent: Intent) => ({ intent, wantsEdit: true });
   const answer = (intent: Intent) => ({ intent, wantsEdit: false });
-  if (RE_ARCH.test(text)) return thenEdit ? edit('change') : answer('architecture');
+  if (RE_ARCH.test(text) && (answerOnly || !RE_CHANGE.test(text))) return thenEdit ? edit('change') : answer('architecture');
   if (RE_LOCATE.test(text)) return thenEdit ? edit('change') : answer('locate');
   if (!answerOnly && (RE_CHANGE.test(text) || RE_CONFIRM.test(text))) return edit('change');
   if (RE_DEBUG.test(text)) return { intent: 'debug', wantsEdit: thenEdit || declarative };

@@ -38,6 +38,7 @@ const BASE_RULES = [
 const SMALL_RULES = [
   '- Use only facts from the code shown to you or from tool results. Never invent file paths or names.',
   '- Make ONE tool call, wait for the result, then decide the next step.',
+  '- Never ask permission to read or search: just do it. If the context above already answers the question, answer from it.',
   '- Answer briefly and refer to code as path:line.',
 ];
 
