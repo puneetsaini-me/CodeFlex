@@ -2,6 +2,8 @@
 
 A local-first AI coding assistant extension for Cursor / VS Code.
 
+**Get the extension:** [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=puneetsaini-me.cursor-local-ai-assistant) · [Open VSX](https://open-vsx.org/extension/puneetsaini-me/cursor-local-ai-assistant)
+
 * **Code intelligence:** [Sqry](https://github.com/verivus-oss/sqry) (AST-based code index and graph) — managed entirely by the extension. You never start Sqry or run an indexing command.
 * **Default model:** Ollama + `qwen3:4b-instruct-2507-q4_K_M` (Qwen3 4B, non-thinking), running on your machine.
 * **Optional cloud providers:** OpenRouter, Google AI Studio (Gemini), Groq, OpenAI, Anthropic Claude — only when you select them *and* turn off Local Mode.
